@@ -93,10 +93,12 @@
         <SideNavMenuItem href="#/data_diagnosa" text="Data Diagnosa" />
       </SideNavMenu>
       <SideNavMenu text="Farmasi" expanded={true} icon={Medication}>
-        <SideNavMenuItem href="#/penerimaan_gudang" text="Penerimaan Gudang" />
-        <SideNavMenuItem href="#/stok_gudang" text="Stok Gudang" />
-        <SideNavMenuItem href="#/distribusi_gudang" text="Distribusi Gudang" />
         <SideNavMenuItem href="#/masterbmhp" text="Master BMHP" />
+        <SideNavDivider />
+        <SideNavMenuItem href="#/stok_gudang" text="Stok Gudang" />
+        <SideNavMenuItem href="#/penerimaan_gudang" text="Penerimaan Gudang" />
+        <SideNavMenuItem href="#/distribusi_gudang" text="Distribusi Gudang" />
+        <SideNavDivider />
         <SideNavMenuItem href="#/stok_subunit" text="Stok Subunit" />
       </SideNavMenu>
       <SideNavDivider />
