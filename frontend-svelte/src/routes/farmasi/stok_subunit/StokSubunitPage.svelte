@@ -192,7 +192,7 @@
     >
       <SelectItem value="" text="Pilih subunit..." />
       {#each subunits as s (s.id)}
-        <SelectItem value={s.id} text={s.subunit} />
+        <SelectItem value={s.id} text={s.subunit.toUpperCase()} />
       {/each}
     </Select>
   </div>
