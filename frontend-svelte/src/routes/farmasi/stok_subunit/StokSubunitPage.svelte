@@ -13,7 +13,7 @@
     ToolbarContent,
     ToolbarSearch,
   } from "carbon-components-svelte";
-  import { Renew } from "carbon-icons-svelte";
+  import { Renew, Settings } from "carbon-icons-svelte";
 
   import { pb } from "../../../pb/client.svelte";
   import EmptyState from "../../../lib/EmptyState.svelte";
@@ -184,6 +184,11 @@
   title="Stok Subunit"
   subtitle="Stok aktif per subunit. Pilih subunit untuk menampilkan datanya."
 >
+  {#snippet actions()}
+    <Button size="small" kind="tertiary" icon={Settings} href="#/subunit">
+      Kelola Subunit
+    </Button>
+  {/snippet}
   <div class="stok-subunit__filter">
     <Select
       labelText="Subunit"

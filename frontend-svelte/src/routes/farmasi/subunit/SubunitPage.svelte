@@ -219,7 +219,12 @@
   onMount(() => loadData().finally(() => (loading = false)));
 </script>
 
-<PageShell title="Subunit" subtitle="Unit tujuan distribusi stok gudang.">
+<PageShell
+  title="Subunit"
+  subtitle="Unit tujuan distribusi stok gudang."
+  backHref="#/stok_subunit"
+  backLabel="Stok Subunit"
+>
 {#if loading}
   <DataTableSkeleton columns={3} rows={5} headers={headers} />
 {:else if error !== ""}
