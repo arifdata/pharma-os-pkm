@@ -17,6 +17,7 @@ import StokGudangPage from './routes/farmasi/StokGudangPage.svelte'
 import DistribusiGudangPage from './routes/farmasi/distribusi_gudang/DistribusiGudangPage.svelte'
 import BukuPenerimaan from './routes/farmasi/penerimaan_gudang/BukuPenerimaan.svelte'
 import SubunitPage from './routes/farmasi/subunit/SubunitPage.svelte'
+import StokSubunitPage from './routes/farmasi/stok_subunit/StokSubunitPage.svelte'
 
 // Example routes
 // import Name from './routes/Name.svelte'
@@ -36,6 +37,7 @@ export default {
     '/distribusi_gudang': DistribusiGudangPage,
     '/masterbmhp': MasterBMHPPage,
     '/subunit': SubunitPage,
+    '/stok_subunit': StokSubunitPage,
 
     '/data_pasien': DataPasienPage,
     '/data_peresep': DataPeresepPage,

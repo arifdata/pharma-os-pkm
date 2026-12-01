@@ -98,6 +98,7 @@
         <SideNavMenuItem href="#/distribusi_gudang" text="Distribusi Gudang" />
         <SideNavMenuItem href="#/masterbmhp" text="Master BMHP" />
         <SideNavMenuItem href="#/subunit" text="Subunit" />
+        <SideNavMenuItem href="#/stok_subunit" text="Stok Subunit" />
       </SideNavMenu>
       <SideNavDivider />
       <SideNavLink text="Testing Page" href="#/testing"/>
