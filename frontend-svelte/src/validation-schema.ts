@@ -70,3 +70,15 @@ export const DataDiagnosaSchema = z.object({
 		.string()
 		.refine((val) => val.trim().length > 0, "Nama diagnosa tidak boleh kosong"),
 });
+
+// Data Berobat Validation Schema — relasi dikirim sebagai id record
+export const DataBerobatSchema = z.object({
+	tanggal_berobat: z
+		.string()
+		.min(1, "Tanggal berobat tidak boleh kosong")
+		.refine((val) => !Number.isNaN(Date.parse(val)), "Tanggal berobat tidak valid"),
+	nama_pasien: z.string().min(1, "Pasien harus dipilih"),
+	nama_peresep: z.string().min(1, "Peresep harus dipilih"),
+	diagnosa: z.array(z.string()),
+	subunit: z.string().min(1, "Subunit harus dipilih"),
+});
