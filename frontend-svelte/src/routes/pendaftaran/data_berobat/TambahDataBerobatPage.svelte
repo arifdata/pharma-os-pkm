@@ -151,7 +151,7 @@
         "data_peresep",
         "nama_peresep",
         q,
-        (/** @type {any} */ r) => r.nama_peresep,
+        (/** @type {any} */ r) => r.nama_peresep.toUpperCase(),
       );
       if (requestId !== peresepRequestId) return;
       peresepResults = records ?? [];
@@ -403,7 +403,7 @@
       <Select labelText="Subunit" bind:selected={subunitId}>
         <SelectItem value="" text="Pilih subunit..." />
         {#each subunits as item (item.id)}
-          <SelectItem value={item.id} text={item.subunit} />
+          <SelectItem value={item.id} text={item.subunit.toUpperCase()} />
         {/each}
       </Select>
     </div>
