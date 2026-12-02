@@ -20,7 +20,7 @@
   import { DataBerobatSchema } from "../../../validation-schema";
 
   /**
-   * @typedef {{ id: string, label: string }} Option
+   * @typedef {{ id: string, label: string, meta?: string, record?: any }} Option
    */
 
   /** Tanggal hari ini (YYYY-MM-DD) untuk nilai awal datepicker. */
@@ -28,6 +28,35 @@
     const now = new Date();
     const pad = (/** @type {number} */ n) => String(n).padStart(2, "0");
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  }
+
+  /** @param {any} value */
+  function toDateInput(value) {
+    if (!value) return "";
+    return String(value).slice(0, 10);
+  }
+
+  /**
+   * Selisih bulan penuh antara tanggal lahir dan sekarang, format "XX Tahun XX Bulan".
+   * @param {string} tanggalLahir format YYYY-MM-DD
+   * @returns {string}
+   */
+  function hitungUmur(tanggalLahir) {
+    if (!tanggalLahir) return "-";
+    const lahir = new Date(`${toDateInput(tanggalLahir)}T00:00:00`);
+    if (Number.isNaN(lahir.getTime())) return "-";
+
+    const now = new Date();
+    let totalBulan =
+      (now.getFullYear() - lahir.getFullYear()) * 12 +
+      (now.getMonth() - lahir.getMonth());
+    // bulan berjalan belum penuh kalau tanggal sekarang < tanggal lahir
+    if (now.getDate() < lahir.getDate()) totalBulan -= 1;
+    if (totalBulan < 0) totalBulan = 0;
+
+    const tahun = Math.floor(totalBulan / 12);
+    const bulan = totalBulan % 12;
+    return `${tahun} Tahun ${bulan} Bulan`;
   }
 
   // --- tanggal berobat ---
@@ -88,7 +117,7 @@
         filter: pb.filter(`${field} ~ {:q}`, { q: query }),
         sort: field,
       });
-      return result.items.map((/** @type {any} */ r) => ({ id: r.id, label: toLabel(r) }));
+      return result.items.map((/** @type {any} */ r) => ({ id: r.id, label: toLabel(r), record: r }));
     } catch (e) {
       console.error(`Gagal mencari ${collection}:`, e);
       return null;
@@ -112,10 +141,16 @@
         "data_pasien",
         "nama_pasien",
         q,
-        (/** @type {any} */ r) => `${r.nama_pasien} · ${r.nomor_kartu}`,
+        (/** @type {any} */ r) => `${r.nama_pasien.toUpperCase()} · ${r.nomor_kartu}`,
       );
       if (requestId !== pasienRequestId) return;
-      pasienResults = records ?? [];
+      pasienResults = (records ?? []).map((option) => {
+        const r = option.record;
+        return {
+          ...option,
+          meta: `Usia ${hitungUmur(r.tanggal_lahir)} · ${r.alamat}`,
+        };
+      });
       pasienLoading = false;
     }, 250);
   }
@@ -334,13 +369,25 @@
         on:clear={() => onPasienSearch("")}
       >
         {#each pasienResults as item (item.id)}
-          <SearchMenuItem text={item.label} value={item.id} />
+          <SearchMenuItem text={item.label} value={item.id}>
+            <div class="suggestion">
+              <span class="suggestion__label">{item.label}</span>
+              {#if item.meta}
+                <span class="suggestion__meta">{item.meta}</span>
+              {/if}
+            </div>
+          </SearchMenuItem>
         {/each}
         <div slot="noResults" class="field__hint">Ketik nama pasien untuk mencari</div>
       </SearchMenu>
       {#if pasien}
         <div class="field__selection">
-          <Text size="sm">Dipilih: {pasien.label}</Text>
+          <div>
+            <Text size="sm">Dipilih: {pasien.label}</Text>
+            {#if pasien.meta}
+              <div class="field__hint">{pasien.meta}</div>
+            {/if}
+          </div>
           <Button size="small" kind="ghost" on:click={clearPasien}>Ganti</Button>
         </div>
       {/if}
@@ -460,6 +507,18 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem;
+  }
+
+  .suggestion {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+
+  .suggestion__meta {
+    font-size: 0.75rem;
+    line-height: 1rem;
+    color: var(--cds-text-secondary, #525252);
   }
 
   .berobat-form__actions {
