@@ -750,7 +750,9 @@
     align-items: center;
     gap: 0.75rem;
     padding: 0.5rem 0.75rem;
-    background-color: var(--cds-layer-01, #f4f4f4);
+    /* --cds-layer-0X tidak ada di css/all.css bawaan; pakai token ui-0X yang
+       ikut tema supaya teks tetap terbaca di mode gelap */
+    background-color: var(--cds-ui-02, #f4f4f4);
   }
 
   .resep-item__info {
