@@ -142,9 +142,9 @@ onRecordCreateRequest((e) => {
 /**
  * Resep pada data_berobat memotong stok_subunit secara atomik.
  *
- * Bentuk data_resep: [{ "<id penerimaan_gudang_items>": [jumlah, "signa"] }, ...]
- * - hanya baris stok_subunit aktif milik subunit terpilih yang dipakai
- * - stok dipotong FIFO (created terlama dulu); baris yang habis dinonaktifkan
+ * Bentuk data_resep: [{ "<id stok_subunit>": [jumlah, "signa"] }, ...]
+ * - key menunjuk satu baris stok_subunit milik subunit terpilih, sehingga
+ *   stok bisa dikembalikan ke baris yang tepat saat data berobat dihapus
  * - seluruh item divalidasi sebelum stok ditulis, jadi satu item kurang stok
  *   membatalkan semua pemotongan (satu transaksi dengan create data_berobat)
  */
@@ -153,18 +153,17 @@ onRecordCreateRequest((e) => {
   const record = e.record
   const subunitId = record.get("subunit")
 
-  /** Nama item untuk pesan error (fallback ke id). */
-  const namaItem = (itemId) => {
+  /** Label baris stok (nama item + batch) untuk pesan error. */
+  const labelBaris = (stokId) => {
     try {
-      const item = app.findRecordById("penerimaan_gudang_items", itemId)
+      const row = app.findRecordById("stok_subunit", stokId)
+      const item = app.findRecordById("penerimaan_gudang_items", row.get("item"))
       const bmhpId = item.get("nama_bmhp")
-      if (bmhpId) {
-        return app.findRecordById("master_bmhp", bmhpId).get("nama_bmhp") || itemId
-      }
+      const nama = bmhpId ? app.findRecordById("master_bmhp", bmhpId).get("nama_bmhp") : ""
+      return `${nama || stokId} (batch ${item.get("no_batch") || "-"})`
     } catch (err) {
-      // biarkan fallback
+      return stokId
     }
-    return itemId
   }
 
   // json field dibaca lewat getString (record.get mengembalikan []byte mentah)
@@ -187,81 +186,76 @@ onRecordCreateRequest((e) => {
     }
     const keys = Object.keys(entry)
     if (keys.length !== 1) {
-      throw new BadRequestError("Setiap item resep harus berisi tepat satu item.")
+      throw new BadRequestError("Setiap item resep harus berisi tepat satu baris stok.")
     }
-    const itemId = String(keys[0]).trim()
+    const stokId = String(keys[0]).trim()
     const value = entry[keys[0]]
-    if (itemId === "" || !Array.isArray(value) || value.length !== 2) {
+    if (stokId === "" || !Array.isArray(value) || value.length !== 2) {
       throw new BadRequestError("Format data resep tidak valid.")
     }
-    if (resep[itemId] !== undefined) {
-      throw new BadRequestError(`Item ${namaItem(itemId)} muncul lebih dari sekali di resep.`)
+    if (resep[stokId] !== undefined) {
+      throw new BadRequestError(`Baris stok ${labelBaris(stokId)} muncul lebih dari sekali di resep.`)
     }
     const jumlah = Number(value[0])
     const signa = value[1] === null || value[1] === undefined ? "" : String(value[1]).trim()
     if (!(jumlah > 0)) {
-      throw new BadRequestError(`Jumlah resep ${namaItem(itemId)} harus lebih dari 0.`)
+      throw new BadRequestError(`Jumlah resep ${labelBaris(stokId)} harus lebih dari 0.`)
     }
     if (signa === "") {
-      throw new BadRequestError(`Signa resep ${namaItem(itemId)} tidak boleh kosong.`)
+      throw new BadRequestError(`Signa resep ${labelBaris(stokId)} tidak boleh kosong.`)
     }
-    resep[itemId] = { jumlah: jumlah, signa: signa }
-    urutan.push(itemId)
+    resep[stokId] = { jumlah: jumlah, signa: signa }
+    urutan.push(stokId)
   }
 
   // simpan bentuk ternormalisasi (jumlah numerik, signa ter-trim)
   record.set(
     "data_resep",
-    urutan.map((itemId) => {
+    urutan.map((stokId) => {
       const entry = {}
-      entry[itemId] = [resep[itemId].jumlah, resep[itemId].signa]
+      entry[stokId] = [resep[stokId].jumlah, resep[stokId].signa]
       return entry
     })
   )
 
-  // --- cek ketersediaan seluruh item dulu (tanpa menulis apa pun) ---
+  // --- cek ketersediaan seluruh baris dulu (tanpa menulis apa pun) ---
   const barisStok = {}
-  for (const itemId of urutan) {
-    let rows = []
+  for (const stokId of urutan) {
+    let row = null
     try {
-      rows = app.findRecordsByFilter(
-        "stok_subunit",
-        "is_active = true && subunit = {:subunit} && item = {:item}",
-        "created",
-        0,
-        0,
-        { subunit: subunitId, item: itemId }
-      )
+      row = app.findRecordById("stok_subunit", stokId)
     } catch (err) {
-      rows = []
+      row = null
     }
-    let tersedia = 0
-    for (const row of rows) tersedia += Number(row.get("jumlah") || 0)
+    if (!row) {
+      throw new BadRequestError(`Baris stok ${stokId} tidak ditemukan.`)
+    }
+    if (row.get("subunit") !== subunitId) {
+      throw new BadRequestError(`Baris stok ${labelBaris(stokId)} bukan milik subunit yang dipilih.`)
+    }
+    if (row.get("is_active") !== true) {
+      throw new BadRequestError(`Baris stok ${labelBaris(stokId)} sudah tidak aktif.`)
+    }
+    const tersedia = Number(row.get("jumlah") || 0)
     if (!(tersedia > 0)) {
-      throw new BadRequestError(`Stok subunit ${namaItem(itemId)} kosong.`)
+      throw new BadRequestError(`Stok ${labelBaris(stokId)} kosong.`)
     }
-    if (resep[itemId].jumlah > tersedia) {
+    if (resep[stokId].jumlah > tersedia) {
       throw new BadRequestError(
-        `Jumlah resep ${namaItem(itemId)} melebihi stok tersedia (${tersedia}).`
+        `Jumlah resep ${labelBaris(stokId)} melebihi stok tersedia (${tersedia}).`
       )
     }
-    barisStok[itemId] = rows
+    barisStok[stokId] = row
   }
 
-  // --- potong stok FIFO ---
-  for (const itemId of urutan) {
-    let sisa = resep[itemId].jumlah
-    for (const row of barisStok[itemId]) {
-      if (!(sisa > 0)) break
-      const tersedia = Number(row.get("jumlah") || 0)
-      if (!(tersedia > 0)) continue
-      const pakai = Math.min(tersedia, sisa)
-      const baru = tersedia - pakai
-      row.set("jumlah", baru)
-      if (!(baru > 0)) row.set("is_active", false)
-      app.save(row)
-      sisa -= pakai
-    }
+  // --- potong stok pada baris yang dituju resep ---
+  for (const stokId of urutan) {
+    const row = barisStok[stokId]
+    const tersedia = Number(row.get("jumlah") || 0)
+    const baru = tersedia - resep[stokId].jumlah
+    row.set("jumlah", baru)
+    if (!(baru > 0)) row.set("is_active", false)
+    app.save(row)
   }
 
   e.next()

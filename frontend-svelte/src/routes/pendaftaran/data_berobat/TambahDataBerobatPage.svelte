@@ -102,8 +102,10 @@
   let subunits = $state([]);
   let subunitId = $state("");
 
-  // --- resep (item dari stok subunit terpilih) ---
+  // --- resep (baris stok subunit terpilih) ---
   /**
+   * `id` menunjuk baris stok_subunit, bukan item: kunci inilah yang disimpan
+   * di data_resep supaya stok bisa dikembalikan ke baris yang sama.
    * @typedef {{ id: string, nama: string, no_batch: string, tersedia: number, jumlah: number, signa: string }} ResepItem
    */
   /** @type {ResepItem[]} */
@@ -274,8 +276,8 @@
   }
 
   /**
-   * Cari item yang punya stok aktif di subunit terpilih, lalu gabungkan stok
-   * dari semua barisnya (satu item bisa berasal dari beberapa distribusi).
+   * Cari baris stok_subunit aktif di subunit terpilih. Satu item bisa punya
+   * beberapa baris (batch berbeda), dan key resep menunjuk baris tersebut.
    * @param {string} query
    */
   async function searchResep(query) {
@@ -284,7 +286,7 @@
     try {
       const records = await pb.collection("stok_subunit").getFullList({
         filter: pb.filter(
-          "is_active = true && subunit = {:subunit} && item.nama_bmhp.nama_bmhp ~ {:q}",
+          "is_active = true && subunit = {:subunit} && jumlah > 0 && item.nama_bmhp.nama_bmhp ~ {:q}",
           { subunit: subunitId, q: query },
         ),
         expand: "item,item.nama_bmhp",
@@ -292,30 +294,20 @@
       });
       if (requestId !== resepRequestId) return;
 
-      /** @type {Map<string, { id: string, nama: string, no_batch: string, tersedia: number }>} */
-      const map = new Map();
-      for (const r of records) {
-        const item = r.expand?.item;
-        if (!item) continue;
-        const entry = map.get(item.id) ?? {
-          id: item.id,
-          nama: item.expand?.nama_bmhp?.nama_bmhp ?? "-",
-          no_batch: item.no_batch ?? "-",
-          tersedia: 0,
-        };
-        entry.tersedia += Number(r.jumlah ?? 0);
-        map.set(item.id, entry);
-      }
-
-      resepResults = [...map.values()]
-        .filter((r) => r.tersedia > 0 && !resepItems.some((i) => i.id === r.id))
-        .map((r) => ({
-          id: r.id,
-          label: r.nama,
-          meta: `Batch ${r.no_batch} · Stok ${r.tersedia}`,
-          no_batch: r.no_batch,
-          tersedia: r.tersedia,
-        }));
+      resepResults = records
+        .filter((r) => !resepItems.some((i) => i.id === r.id))
+        .map((r) => {
+          const item = r.expand?.item;
+          const expired = item?.tanggal_expired ? String(item.tanggal_expired).slice(0, 10) : "-";
+          const noBatch = item?.no_batch || "-";
+          return {
+            id: r.id,
+            label: item?.expand?.nama_bmhp?.nama_bmhp ?? "-",
+            meta: `Batch ${noBatch} · Exp ${expired} · Stok ${r.jumlah ?? 0}`,
+            no_batch: noBatch,
+            tersedia: Number(r.jumlah ?? 0),
+          };
+        });
     } catch (e) {
       if (requestId !== resepRequestId) return;
       resepResults = [];
