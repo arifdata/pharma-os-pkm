@@ -143,6 +143,7 @@ onRecordCreateRequest((e) => {
  * Resep pada data_berobat memotong stok_subunit secara atomik.
  *
  * Bentuk data_resep: [{ "<id stok_subunit>": [jumlah, "signa"] }, ...]
+ * - signa opsional; bila kosong disimpan sebagai string kosong
  * - key menunjuk satu baris stok_subunit milik subunit terpilih, sehingga
  *   stok bisa dikembalikan ke baris yang tepat saat data berobat dihapus
  * - seluruh item divalidasi sebelum stok ditulis, jadi satu item kurang stok
@@ -200,9 +201,6 @@ onRecordCreateRequest((e) => {
     const signa = value[1] === null || value[1] === undefined ? "" : String(value[1]).trim()
     if (!(jumlah > 0)) {
       throw new BadRequestError(`Jumlah resep ${labelBaris(stokId)} harus lebih dari 0.`)
-    }
-    if (signa === "") {
-      throw new BadRequestError(`Signa resep ${labelBaris(stokId)} tidak boleh kosong.`)
     }
     resep[stokId] = { jumlah: jumlah, signa: signa }
     urutan.push(stokId)

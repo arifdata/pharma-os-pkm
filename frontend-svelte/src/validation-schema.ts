@@ -71,12 +71,17 @@ export const DataDiagnosaSchema = z.object({
 		.refine((val) => val.trim().length > 0, "Nama diagnosa tidak boleh kosong"),
 });
 
-// Data Resep Validation Schema — array of { "<id item>": [jumlah, signa] }
+// Data Resep Validation Schema — array of { "<id stok_subunit>": [jumlah, signa] }
+// signa opsional; kosong disimpan sebagai string kosong
 export const DataResepItemSchema = z.record(
 	z.string().min(1, "Item resep tidak valid"),
 	z.tuple([
 		z.number().positive("Jumlah resep harus lebih dari 0"),
-		z.string().trim().min(1, "Signa resep tidak boleh kosong"),
+		z
+			.string()
+			.trim()
+			.nullish()
+			.transform((val) => val ?? ""),
 	]),
 );
 

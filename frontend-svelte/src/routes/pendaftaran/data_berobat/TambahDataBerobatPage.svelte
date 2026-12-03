@@ -414,14 +414,6 @@
         });
         return;
       }
-      if (item.signa.trim() === "") {
-        notif.add({
-          kind: "error",
-          title: `Signa ${item.nama} belum diisi`,
-          timeout: 3000,
-        });
-        return;
-      }
     }
 
     const parsed = DataBerobatSchema.safeParse({
@@ -653,7 +645,7 @@
                     labelText={`Signa ${item.nama}`}
                     hideLabel
                     size="sm"
-                    placeholder="Signa, mis. 3x1"
+                    placeholder="Signa (ex. 3x1)"
                     bind:value={item.signa}
                   />
                 </div>
