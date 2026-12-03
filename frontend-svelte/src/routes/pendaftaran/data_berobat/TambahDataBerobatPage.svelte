@@ -683,10 +683,10 @@
 <style>
   .berobat-form {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem 1.5rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
     align-items: start;
-    max-width: 60rem;
+    max-width: 48rem;
   }
 
   .field {
@@ -699,6 +699,7 @@
   .field--wide {
     grid-column: 1 / -1;
   }
+
 
   .field__label {
     font-size: 0.75rem;
@@ -780,9 +781,4 @@
     padding-top: 0.5rem;
   }
 
-  @media (max-width: 42rem) {
-    .berobat-form {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
 </style>
