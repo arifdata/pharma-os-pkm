@@ -4,15 +4,17 @@
     Button,
     DatePicker,
     DatePickerInput,
+    NumberInput,
     SearchMenu,
     SearchMenuItem,
     Select,
     SelectItem,
     Tag,
     Text,
+    TextInput,
   } from "carbon-components-svelte";
   import { Indonesian } from "flatpickr/dist/l10n/id";
-  import { Save } from "carbon-icons-svelte";
+  import { Save, TrashCan } from "carbon-icons-svelte";
 
   import { pb } from "../../../pb/client.svelte";
   import PageShell from "../../../lib/PageShell.svelte";
@@ -99,6 +101,20 @@
   /** @type {{ id: string, subunit: string }[]} */
   let subunits = $state([]);
   let subunitId = $state("");
+
+  // --- resep (item dari stok subunit terpilih) ---
+  /**
+   * @typedef {{ id: string, nama: string, no_batch: string, tersedia: number, jumlah: number, signa: string }} ResepItem
+   */
+  /** @type {ResepItem[]} */
+  let resepItems = $state([]);
+  let resepQuery = $state("");
+  /** @type {{ id: string, label: string, meta: string, no_batch: string, tersedia: number }[]} */
+  let resepResults = $state([]);
+  let resepLoading = $state(false);
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let resepDebounce;
+  let resepRequestId = 0;
 
   let submitting = $state(false);
 
@@ -257,6 +273,114 @@
     if (typeof id === "string") removeDiagnosa(id);
   }
 
+  /**
+   * Cari item yang punya stok aktif di subunit terpilih, lalu gabungkan stok
+   * dari semua barisnya (satu item bisa berasal dari beberapa distribusi).
+   * @param {string} query
+   */
+  async function searchResep(query) {
+    const requestId = ++resepRequestId;
+    resepLoading = true;
+    try {
+      const records = await pb.collection("stok_subunit").getFullList({
+        filter: pb.filter(
+          "is_active = true && subunit = {:subunit} && item.nama_bmhp.nama_bmhp ~ {:q}",
+          { subunit: subunitId, q: query },
+        ),
+        expand: "item,item.nama_bmhp",
+        sort: "created",
+      });
+      if (requestId !== resepRequestId) return;
+
+      /** @type {Map<string, { id: string, nama: string, no_batch: string, tersedia: number }>} */
+      const map = new Map();
+      for (const r of records) {
+        const item = r.expand?.item;
+        if (!item) continue;
+        const entry = map.get(item.id) ?? {
+          id: item.id,
+          nama: item.expand?.nama_bmhp?.nama_bmhp ?? "-",
+          no_batch: item.no_batch ?? "-",
+          tersedia: 0,
+        };
+        entry.tersedia += Number(r.jumlah ?? 0);
+        map.set(item.id, entry);
+      }
+
+      resepResults = [...map.values()]
+        .filter((r) => r.tersedia > 0 && !resepItems.some((i) => i.id === r.id))
+        .map((r) => ({
+          id: r.id,
+          label: r.nama,
+          meta: `Batch ${r.no_batch} · Stok ${r.tersedia}`,
+          no_batch: r.no_batch,
+          tersedia: r.tersedia,
+        }));
+    } catch (e) {
+      if (requestId !== resepRequestId) return;
+      resepResults = [];
+      notif.add({
+        kind: "error",
+        title: "Gagal memuat stok subunit",
+        subtitle: /** @type {Error} */ (e).message ?? "",
+        timeout: 3000,
+      });
+    } finally {
+      if (requestId === resepRequestId) resepLoading = false;
+    }
+  }
+
+  /** @param {string} query */
+  function onResepSearch(query) {
+    resepQuery = query;
+    clearTimeout(resepDebounce);
+    const q = query.trim();
+    if (q === "" || subunitId === "") {
+      resepResults = [];
+      resepLoading = false;
+      return;
+    }
+    resepDebounce = setTimeout(() => {
+      void searchResep(q);
+    }, 250);
+  }
+
+  /** @param {string} id */
+  function onResepSelect(id) {
+    const picked = resepResults.find((r) => r.id === id);
+    if (picked && !resepItems.some((i) => i.id === picked.id)) {
+      resepItems = [
+        ...resepItems,
+        {
+          id: picked.id,
+          nama: picked.label,
+          no_batch: picked.no_batch,
+          tersedia: picked.tersedia,
+          jumlah: 1,
+          signa: "",
+        },
+      ];
+    }
+    resepQuery = "";
+    resepResults = [];
+  }
+
+  /** @param {string} id */
+  function removeResep(id) {
+    resepItems = resepItems.filter((i) => i.id !== id);
+  }
+
+  /**
+   * Stok resep terikat subunit, jadi pilihan dikosongkan saat subunit berganti.
+   * @param {string} value
+   */
+  function onSubunitChange(value) {
+    subunitId = value;
+    resepItems = [];
+    resepQuery = "";
+    resepResults = [];
+  }
+
   async function loadSubunits() {
     try {
       const records = await pb.collection("subunits").getFullList({
@@ -282,15 +406,41 @@
     diagnosaQuery = "";
     diagnosaResults = [];
     subunitId = "";
+    resepItems = [];
+    resepQuery = "";
+    resepResults = [];
   }
 
   async function submit() {
+    for (const item of resepItems) {
+      const jumlah = Number(item.jumlah);
+      if (!(jumlah > 0) || jumlah > item.tersedia) {
+        notif.add({
+          kind: "error",
+          title: `Jumlah ${item.nama} harus antara 1 dan stok tersedia (${item.tersedia})`,
+          timeout: 3000,
+        });
+        return;
+      }
+      if (item.signa.trim() === "") {
+        notif.add({
+          kind: "error",
+          title: `Signa ${item.nama} belum diisi`,
+          timeout: 3000,
+        });
+        return;
+      }
+    }
+
     const parsed = DataBerobatSchema.safeParse({
       tanggal_berobat: tanggalBerobat,
       nama_pasien: pasien?.id ?? "",
       nama_peresep: peresep?.id ?? "",
       diagnosa: diagnosaList.map((d) => d.id),
       subunit: subunitId,
+      data_resep: resepItems.map((item) => ({
+        [item.id]: [Number(item.jumlah), item.signa.trim()],
+      })),
     });
 
     if (!parsed.success) {
@@ -304,12 +454,9 @@
 
     submitting = true;
     try {
-      await pb.collection("data_berobat").create({
-        ...parsed.data,
-        // data_resep wajib terisi di koleksi; isi bentuk kosong dulu sampai
-        // form resep dibuat di task berikutnya.
-        data_resep: { items: [] },
-      });
+      // Hook data_berobat memotong stok_subunit secara atomik; kegagalan di
+      // sini berarti tidak ada stok yang terpotong.
+      await pb.collection("data_berobat").create(parsed.data);
       notif.add({
         kind: "success",
         title: "Data berobat berhasil disimpan",
@@ -447,12 +594,89 @@
     </div>
 
     <div class="field">
-      <Select labelText="Subunit" bind:selected={subunitId}>
+      <Select
+        labelText="Subunit"
+        bind:selected={subunitId}
+        on:change={(/** @type {any} */ e) => onSubunitChange(e.target?.value ?? "")}
+      >
         <SelectItem value="" text="Pilih subunit..." />
         {#each subunits as item (item.id)}
           <SelectItem value={item.id} text={item.subunit.toUpperCase()} />
         {/each}
       </Select>
+    </div>
+
+    <div class="field field--wide">
+      <div class="field__label">Resep</div>
+      {#if subunitId === ""}
+        <Text size="sm" class="field__hint">
+          Pilih subunit dulu — stok resep diambil dari stok subunit terpilih.
+        </Text>
+      {:else}
+        <SearchMenu
+          placeholder="Ketik nama item untuk menambah resep..."
+          value={resepQuery}
+          shouldFilter={false}
+          loading={resepLoading}
+          on:input={(/** @type {any} */ e) => onResepSearch(e.target?.value ?? "")}
+          on:select={(/** @type {any} */ e) => onResepSelect(e.detail.value)}
+          on:clear={() => onResepSearch("")}
+        >
+          {#each resepResults as item (item.id)}
+            <SearchMenuItem text={item.label} value={item.id}>
+              <div class="suggestion">
+                <span class="suggestion__label">{item.label}</span>
+                <span class="suggestion__meta">{item.meta}</span>
+              </div>
+            </SearchMenuItem>
+          {/each}
+          <div slot="noResults" class="field__hint">Ketik nama item untuk mencari stok subunit</div>
+        </SearchMenu>
+
+        {#if resepItems.length === 0}
+          <Text size="sm" class="field__hint">Belum ada item resep dipilih.</Text>
+        {:else}
+          <div class="resep-list">
+            {#each resepItems as item (item.id)}
+              <div class="resep-item">
+                <div class="resep-item__info">
+                  <div class="resep-item__nama">{item.nama}</div>
+                  <div class="field__hint">
+                    Batch {item.no_batch} · Stok tersedia {item.tersedia}
+                  </div>
+                </div>
+                <div class="resep-item__field">
+                  <NumberInput
+                    labelText={`Jumlah ${item.nama}`}
+                    hideLabel
+                    size="sm"
+                    min={1}
+                    max={item.tersedia}
+                    bind:value={item.jumlah}
+                    invalidText="Jumlah harus antara 1 dan stok tersedia"
+                  />
+                </div>
+                <div class="resep-item__field resep-item__field--signa">
+                  <TextInput
+                    labelText={`Signa ${item.nama}`}
+                    hideLabel
+                    size="sm"
+                    placeholder="Signa, mis. 3x1"
+                    bind:value={item.signa}
+                  />
+                </div>
+                <Button
+                  size="small"
+                  kind="ghost"
+                  icon={TrashCan}
+                  iconDescription={`Hapus ${item.nama}`}
+                  on:click={() => removeResep(item.id)}
+                />
+              </div>
+            {/each}
+          </div>
+        {/if}
+      {/if}
     </div>
 
     <div class="berobat-form__actions">
@@ -519,6 +743,42 @@
     font-size: 0.75rem;
     line-height: 1rem;
     color: var(--cds-text-secondary, #525252);
+  }
+
+  .resep-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+
+  .resep-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    background-color: var(--cds-layer-01, #f4f4f4);
+  }
+
+  .resep-item__info {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .resep-item__nama {
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    color: var(--cds-text-primary, #161616);
+  }
+
+  .resep-item__field {
+    flex: 0 0 6.5rem;
+    min-width: 0;
+  }
+
+  .resep-item__field--signa {
+    flex: 0 0 8rem;
   }
 
   .berobat-form__actions {

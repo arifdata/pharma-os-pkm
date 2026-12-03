@@ -138,3 +138,131 @@ onRecordCreateRequest((e) => {
     $app.save(stokSubunit)
   }
 }, "distribusi_item_gudang")
+
+/**
+ * Resep pada data_berobat memotong stok_subunit secara atomik.
+ *
+ * Bentuk data_resep: [{ "<id penerimaan_gudang_items>": [jumlah, "signa"] }, ...]
+ * - hanya baris stok_subunit aktif milik subunit terpilih yang dipakai
+ * - stok dipotong FIFO (created terlama dulu); baris yang habis dinonaktifkan
+ * - seluruh item divalidasi sebelum stok ditulis, jadi satu item kurang stok
+ *   membatalkan semua pemotongan (satu transaksi dengan create data_berobat)
+ */
+onRecordCreateRequest((e) => {
+  const app = e.app
+  const record = e.record
+  const subunitId = record.get("subunit")
+
+  /** Nama item untuk pesan error (fallback ke id). */
+  const namaItem = (itemId) => {
+    try {
+      const item = app.findRecordById("penerimaan_gudang_items", itemId)
+      const bmhpId = item.get("nama_bmhp")
+      if (bmhpId) {
+        return app.findRecordById("master_bmhp", bmhpId).get("nama_bmhp") || itemId
+      }
+    } catch (err) {
+      // biarkan fallback
+    }
+    return itemId
+  }
+
+  // json field dibaca lewat getString (record.get mengembalikan []byte mentah)
+  let raw = null
+  try {
+    raw = JSON.parse(record.getString("data_resep") || "[]")
+  } catch (err) {
+    throw new BadRequestError("Format data resep tidak valid.")
+  }
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new BadRequestError("Resep minimal berisi satu item.")
+  }
+
+  // --- normalisasi + validasi bentuk ---
+  const urutan = []
+  const resep = {}
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new BadRequestError("Format data resep tidak valid.")
+    }
+    const keys = Object.keys(entry)
+    if (keys.length !== 1) {
+      throw new BadRequestError("Setiap item resep harus berisi tepat satu item.")
+    }
+    const itemId = String(keys[0]).trim()
+    const value = entry[keys[0]]
+    if (itemId === "" || !Array.isArray(value) || value.length !== 2) {
+      throw new BadRequestError("Format data resep tidak valid.")
+    }
+    if (resep[itemId] !== undefined) {
+      throw new BadRequestError(`Item ${namaItem(itemId)} muncul lebih dari sekali di resep.`)
+    }
+    const jumlah = Number(value[0])
+    const signa = value[1] === null || value[1] === undefined ? "" : String(value[1]).trim()
+    if (!(jumlah > 0)) {
+      throw new BadRequestError(`Jumlah resep ${namaItem(itemId)} harus lebih dari 0.`)
+    }
+    if (signa === "") {
+      throw new BadRequestError(`Signa resep ${namaItem(itemId)} tidak boleh kosong.`)
+    }
+    resep[itemId] = { jumlah: jumlah, signa: signa }
+    urutan.push(itemId)
+  }
+
+  // simpan bentuk ternormalisasi (jumlah numerik, signa ter-trim)
+  record.set(
+    "data_resep",
+    urutan.map((itemId) => {
+      const entry = {}
+      entry[itemId] = [resep[itemId].jumlah, resep[itemId].signa]
+      return entry
+    })
+  )
+
+  // --- cek ketersediaan seluruh item dulu (tanpa menulis apa pun) ---
+  const barisStok = {}
+  for (const itemId of urutan) {
+    let rows = []
+    try {
+      rows = app.findRecordsByFilter(
+        "stok_subunit",
+        "is_active = true && subunit = {:subunit} && item = {:item}",
+        "created",
+        0,
+        0,
+        { subunit: subunitId, item: itemId }
+      )
+    } catch (err) {
+      rows = []
+    }
+    let tersedia = 0
+    for (const row of rows) tersedia += Number(row.get("jumlah") || 0)
+    if (!(tersedia > 0)) {
+      throw new BadRequestError(`Stok subunit ${namaItem(itemId)} kosong.`)
+    }
+    if (resep[itemId].jumlah > tersedia) {
+      throw new BadRequestError(
+        `Jumlah resep ${namaItem(itemId)} melebihi stok tersedia (${tersedia}).`
+      )
+    }
+    barisStok[itemId] = rows
+  }
+
+  // --- potong stok FIFO ---
+  for (const itemId of urutan) {
+    let sisa = resep[itemId].jumlah
+    for (const row of barisStok[itemId]) {
+      if (!(sisa > 0)) break
+      const tersedia = Number(row.get("jumlah") || 0)
+      if (!(tersedia > 0)) continue
+      const pakai = Math.min(tersedia, sisa)
+      const baru = tersedia - pakai
+      row.set("jumlah", baru)
+      if (!(baru > 0)) row.set("is_active", false)
+      app.save(row)
+      sisa -= pakai
+    }
+  }
+
+  e.next()
+}, "data_berobat")

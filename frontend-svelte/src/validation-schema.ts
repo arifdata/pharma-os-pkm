@@ -71,6 +71,15 @@ export const DataDiagnosaSchema = z.object({
 		.refine((val) => val.trim().length > 0, "Nama diagnosa tidak boleh kosong"),
 });
 
+// Data Resep Validation Schema — array of { "<id item>": [jumlah, signa] }
+export const DataResepItemSchema = z.record(
+	z.string().min(1, "Item resep tidak valid"),
+	z.tuple([
+		z.number().positive("Jumlah resep harus lebih dari 0"),
+		z.string().trim().min(1, "Signa resep tidak boleh kosong"),
+	]),
+);
+
 // Data Berobat Validation Schema — relasi dikirim sebagai id record
 export const DataBerobatSchema = z.object({
 	tanggal_berobat: z
@@ -81,4 +90,5 @@ export const DataBerobatSchema = z.object({
 	nama_peresep: z.string().min(1, "Peresep harus dipilih"),
 	diagnosa: z.array(z.string()),
 	subunit: z.string().min(1, "Subunit harus dipilih"),
+	data_resep: z.array(DataResepItemSchema).min(1, "Resep minimal berisi satu item"),
 });
