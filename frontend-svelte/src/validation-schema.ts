@@ -97,3 +97,10 @@ export const DataBerobatSchema = z.object({
 	subunit: z.string().min(1, "Subunit harus dipilih"),
 	data_resep: z.array(DataResepItemSchema).min(1, "Resep minimal berisi satu item"),
 });
+
+// Data Berobat — ubah metadata saja. Resep & subunit tidak ikut diubah karena
+// keduanya terikat pada baris stok yang sudah terpotong.
+export const DataBerobatUpdateSchema = DataBerobatSchema.omit({
+	subunit: true,
+	data_resep: true,
+});

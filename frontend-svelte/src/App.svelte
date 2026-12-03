@@ -91,6 +91,7 @@
         <SideNavMenuItem href="#/data_pasien" text="Data Pasien" />
         <SideNavMenuItem href="#/data_peresep" text="Data Peresep" />
         <SideNavMenuItem href="#/data_diagnosa" text="Data Diagnosa" />
+        <SideNavMenuItem href="#/data_berobat" text="Data Berobat" />
         <SideNavMenuItem href="#/data_berobat/add" text="Tambah Data Berobat" />
       </SideNavMenu>
       <SideNavMenu text="Farmasi" expanded={true} icon={Medication}>

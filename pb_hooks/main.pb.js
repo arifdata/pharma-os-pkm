@@ -258,3 +258,52 @@ onRecordCreateRequest((e) => {
 
   e.next()
 }, "data_berobat")
+
+/**
+ * Hapus data_berobat mengembalikan stok resep ke baris stok_subunit asalnya.
+ *
+ * Key data_resep adalah id baris stok, jadi stok kembali ke batch yang sama
+ * (bukan ke batch lain milik item yang sama). Baris yang sebelumnya kosong
+ * (jumlah 0, is_active false) diaktifkan lagi. Baris yang sudah tidak ada
+ * dilewati supaya penghapusan data lama tetap bisa dilakukan.
+ */
+onRecordDeleteRequest((e) => {
+  const app = e.app
+  const record = e.record
+
+  let raw = null
+  try {
+    raw = JSON.parse(record.getString("data_resep") || "[]")
+  } catch (err) {
+    throw new BadRequestError("Format data resep tidak valid.")
+  }
+  if (!Array.isArray(raw)) {
+    throw new BadRequestError("Format data resep tidak valid.")
+  }
+
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue
+    const keys = Object.keys(entry)
+    if (keys.length !== 1) continue
+    const stokId = String(keys[0]).trim()
+    const value = entry[keys[0]]
+    if (stokId === "" || !Array.isArray(value)) continue
+    const jumlah = Number(value[0])
+    if (!(jumlah > 0)) continue
+
+    let row = null
+    try {
+      row = app.findRecordById("stok_subunit", stokId)
+    } catch (err) {
+      row = null
+    }
+    // baris stok sudah dihapus: tidak ada tempat mengembalikan stok
+    if (!row) continue
+
+    row.set("jumlah", Number(row.get("jumlah") || 0) + jumlah)
+    row.set("is_active", true)
+    app.save(row)
+  }
+
+  e.next()
+}, "data_berobat")
