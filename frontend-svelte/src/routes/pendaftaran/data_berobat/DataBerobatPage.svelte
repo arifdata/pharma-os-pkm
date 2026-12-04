@@ -35,6 +35,9 @@
   let loading = $state(true);
   let error = $state("");
   let searchTerm = $state("");
+  let startDate = $state("");
+  let endDate = $state("");
+  let dateRangeError = $state("");
   let reloading = $state(false);
   let currentPage = $state(1);
   let pageSize = $state(10);
@@ -123,6 +126,16 @@
       filters.push("nama_pasien.nama_pasien ~ {:q}");
       params.q = q;
     }
+    // Kolom date disimpan sebagai datetime UTC; batas awal/akhir hari dipakai
+    // supaya kunjungan pada tanggal akhir ikut tersaring.
+    if (startDate !== "") {
+      filters.push("tanggal_berobat >= {:startDate}");
+      params.startDate = `${startDate} 00:00:00.000Z`;
+    }
+    if (endDate !== "") {
+      filters.push("tanggal_berobat <= {:endDate}");
+      params.endDate = `${endDate} 23:59:59.999Z`;
+    }
     try {
       const result = await pb.collection("data_berobat").getList(currentPage, pageSize, {
         filter: filters.length > 0 ? pb.filter(filters.join(" && "), params) : "",
@@ -194,6 +207,42 @@
   function onSearch(value) {
     searchTerm = value;
     applySearch();
+  }
+
+  /** @returns {boolean} `true` bila filter tanggal valid dan boleh dimuat */
+  function validateDateRange() {
+    if (startDate !== "" && endDate !== "" && startDate > endDate) {
+      dateRangeError = "Tanggal awal tidak boleh melebihi tanggal akhir.";
+      return false;
+    }
+    dateRangeError = "";
+    return true;
+  }
+
+  /**
+   * Carbon memancarkan `change` sebelum `bind:value` terbarui, jadi nilai baru
+   * dibaca dari `event.detail.dateStr` agar filter langsung memakai tanggal
+   * yang dipilih.
+   *
+   * @param {"start" | "end"} kind
+   * @param {CustomEvent<string | { selectedDates: Date[], dateStr: string }>} event
+   */
+  function onDateChange(kind, event) {
+    const detail = event.detail;
+    const raw = typeof detail === "string" ? detail : (detail?.dateStr ?? "");
+    const value = typeof raw === "string" ? raw.trim() : "";
+    if (kind === "start") startDate = value;
+    else endDate = value;
+    if (!validateDateRange()) return;
+    reloadFromFirstPage();
+  }
+
+  function resetFilters() {
+    searchTerm = "";
+    startDate = "";
+    endDate = "";
+    dateRangeError = "";
+    reloadFromFirstPage();
   }
 
   /**
@@ -355,24 +404,59 @@
       bind:sortDirection
       on:sort={onSort}
     >
-      <Toolbar>
-        <ToolbarContent>
-          <ToolbarSearch
-            bind:value={searchTerm}
-            on:input={(/** @type {any} */ e) => onSearch(e.target?.value ?? "")}
-            on:clear={() => onSearch("")}
-            placeholder="Cari nama pasien"
-            persistent
-          />
-          <Button
-            icon={Renew}
-            iconDescription="Reload Data"
-            tooltipPosition="top"
-            disabled={reloading}
-            on:click={reload}
-          />
-        </ToolbarContent>
-      </Toolbar>
+      <div class="data-toolbar">
+        <Toolbar>
+          <ToolbarContent>
+            <ToolbarSearch
+              bind:value={searchTerm}
+              on:input={(/** @type {any} */ e) => onSearch(e.target?.value ?? "")}
+              on:clear={() => onSearch("")}
+              placeholder="Cari nama pasien"
+              persistent
+            />
+            <div class="date-range">
+              <DatePicker
+                datePickerType="single"
+                locale={Indonesian}
+                dateFormat="Y-m-d"
+                bind:value={startDate}
+                on:change={(/** @type {any} */ e) => onDateChange("start", e)}
+              >
+                <DatePickerInput
+                  labelText="Dari tanggal"
+                  hideLabel
+                  placeholder="Dari (yyyy-mm-dd)"
+                  size="sm"
+                />
+              </DatePicker>
+              <DatePicker
+                datePickerType="single"
+                locale={Indonesian}
+                dateFormat="Y-m-d"
+                bind:value={endDate}
+                on:change={(/** @type {any} */ e) => onDateChange("end", e)}
+              >
+                <DatePickerInput
+                  labelText="Sampai tanggal"
+                  hideLabel
+                  placeholder="Sampai (yyyy-mm-dd)"
+                  size="sm"
+                />
+              </DatePicker>
+            </div>
+            {#if searchTerm.trim() !== "" || startDate !== "" || endDate !== ""}
+              <Button size="small" kind="ghost" on:click={resetFilters}>Reset filter</Button>
+            {/if}
+            <Button
+              icon={Renew}
+              iconDescription="Reload Data"
+              tooltipPosition="top"
+              disabled={reloading}
+              on:click={reload}
+            />
+          </ToolbarContent>
+        </Toolbar>
+      </div>
       <svelte:fragment slot="cell" let:row let:cell>
         {#if cell.key === "subunit"}
           <Tag size="sm" type="gray">{String(cell.value).toUpperCase()}</Tag>
@@ -401,15 +485,23 @@
       </svelte:fragment>
     </DataTable>
 
+    {#if dateRangeError !== ""}
+      <p class="filter-error">{dateRangeError}</p>
+    {/if}
+
     {#if totalItems === 0}
       <EmptyState
-        title={searchTerm.trim() !== "" ? "Tidak ada hasil" : "Belum ada data berobat"}
-        description={searchTerm.trim() !== ""
-          ? "Tidak ada kunjungan yang cocok dengan pencarian."
+        title={searchTerm.trim() !== "" || startDate !== "" || endDate !== ""
+          ? "Tidak ada hasil"
+          : "Belum ada data berobat"}
+        description={searchTerm.trim() !== "" || startDate !== "" || endDate !== ""
+          ? "Tidak ada kunjungan yang cocok dengan pencarian nama pasien dan rentang tanggal."
           : "Catat kunjungan pasien lewat tombol Tambah Data Berobat."}
-        actionLabel={searchTerm.trim() !== "" ? "Hapus pencarian" : "Tambah Data Berobat"}
-        onAction={searchTerm.trim() !== ""
-          ? () => onSearch("")
+        actionLabel={searchTerm.trim() !== "" || startDate !== "" || endDate !== ""
+          ? "Hapus filter"
+          : "Tambah Data Berobat"}
+        onAction={searchTerm.trim() !== "" || startDate !== "" || endDate !== ""
+          ? resetFilters
           : () => (window.location.hash = "#/data_berobat/add")}
       />
     {:else}
@@ -496,6 +588,48 @@
 </Modal>
 
 <style>
+  /* Toolbar dibiarkan membungkus karena filter tanggal menambah lebar. */
+  .data-toolbar :global(.bx--table-toolbar) {
+    height: auto;
+    min-height: 2rem;
+  }
+
+  .data-toolbar :global(.bx--toolbar-content) {
+    flex-wrap: wrap;
+    height: auto !important;
+    row-gap: 0.5rem;
+    padding-block: 0.25rem;
+  }
+
+  .data-toolbar :global(.bx--toolbar-search-container-persistent) {
+    flex: 0 1 16rem;
+    min-width: 0;
+  }
+
+  .date-range {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem;
+  }
+
+  .date-range :global(.bx--date-picker__input) {
+    width: 10.5rem;
+  }
+
+  /* flatpickr "static" selebar 315px; rata kanan agar tidak melebarkan halaman. */
+  .date-range :global(.flatpickr-calendar.static) {
+    left: auto !important;
+    right: 0 !important;
+  }
+
+  .filter-error {
+    margin: 0.5rem 0 0;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--cds-text-error, #da1e28);
+  }
+
   .form-stack {
     display: flex;
     flex-direction: column;
