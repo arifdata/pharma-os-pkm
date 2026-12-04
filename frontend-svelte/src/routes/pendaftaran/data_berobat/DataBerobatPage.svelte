@@ -99,11 +99,22 @@
     });
   }
 
+  /**
+   * Diagnosa disimpan apa adanya (sesuai input); tabel menampilkannya Title Case.
+   *
+   * @param {string} value
+   * @returns {string}
+   */
+  function titleCase(value) {
+    return value.replace(/\S+/g, (word) => word.charAt(0).toUpperCase() + word.slice(1));
+  }
+
   /** @param {any} record */
   function toRow(record) {
     const diagnosa = (record.expand?.diagnosa ?? [])
       .map((/** @type {any} */ d) => d["nama_diagnosa"])
       .filter(Boolean)
+      .map(titleCase)
       .join(", ");
     const resep = Array.isArray(record["data_resep"]) ? record["data_resep"].length : 0;
     return {
@@ -168,7 +179,7 @@
       }));
       diagnosaOptions = diagnosa.map((/** @type {any} */ r) => ({
         id: r.id,
-        text: r["nama_diagnosa"],
+        text: titleCase(r["nama_diagnosa"]),
       }));
     } catch (e) {
       notif.add({
