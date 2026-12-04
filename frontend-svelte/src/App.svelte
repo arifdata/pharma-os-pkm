@@ -39,6 +39,17 @@
   let theme = $state("g90");
   let isSideNavOpen = $state(false);
   let openModal = $state(false);
+  let openLogoutModal = $state(false);
+
+  function confirmLogout() {
+    openLogoutModal = false;
+    logout();
+    notif.add({
+      kind: "success",
+      title: "Berhasil Logout. Menu dikunci.",
+      timeout: 3000,
+    });
+  }
 
   let email = $state(localStorage.getItem("isianEmail") ?? "");
   let password = $state(localStorage.getItem("isianPass") ?? "");
@@ -55,14 +66,7 @@
         iconDescription={"Logout"}
         tooltipAlignment="end"
         icon={Logout}
-        on:click={() => {
-          logout();
-          notif.add({
-            kind: "success",
-            title: "Berhasil Logout. Menu dikunci.",
-            timeout: 3000,
-          });
-        }}
+        on:click={() => { openLogoutModal = true }}
       />
     {:else}
       <HeaderGlobalAction
@@ -121,6 +125,18 @@
     </div>
   {/if}
 </Content>
+
+<Modal
+  bind:open={openLogoutModal}
+  size="xs"
+  danger
+  primaryButtonText="Logout"
+  secondaryButtonText="Batal"
+  on:click:button--primary={confirmLogout}
+  on:click:button--secondary={() => (openLogoutModal = false)}
+>
+  <p>Yakin ingin logout? Menu akan dikunci sampai login lagi.</p>
+</Modal>
 
 <Modal
   bind:open={openModal}
