@@ -7,14 +7,14 @@ Sistem manajemen inventaris obat dan BMHP (Bahan Medis Habis Pakai) untuk Puskes
 | Layer | Teknologi |
 |-------|-----------|
 | **Frontend** | Svelte 5 (runes) + Vite 8 + Carbon Components Svelte + Carbon Icons Svelte |
-| **Backend** | PocketBase 0.42.3 (single binary, SQLite) |
+| **Backend** | PocketBase 0.43.0 (single binary, SQLite) |
 | **Router** | `svelte-spa-router` (hash-based, `#/path`) |
 | **Package Manager** | `bun` |
 
 ## Prerequisites
 
 - [bun](https://bun.sh) >= 1.2
-- Binary [PocketBase](https://github.com/pocketbase/pocketbase/releases) v0.42.3 di root project (gitignored; versi di-pin di `pb_version.txt`)
+- Binary [PocketBase](https://github.com/pocketbase/pocketbase/releases) v0.43.0 di root project (gitignored; versi di-pin di `pb_version.txt`)
 
 ## Backend Setup
 
@@ -24,7 +24,7 @@ cd frontend-svelte
 bun install
 cd ..
 
-# 2. Download PocketBase v0.42.3
+# 2. Download PocketBase v0.43.0
 #    Letakkan binary `pocketbase` di root project
 
 # 3. Jalankan migrasi database (juga auto-apply saat serve)
