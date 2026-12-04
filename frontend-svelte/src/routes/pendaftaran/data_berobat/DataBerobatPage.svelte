@@ -109,8 +109,9 @@
     return {
       id: record.id,
       tanggal_berobat: formatDate(record["tanggal_berobat"]),
-      pasien: record.expand?.nama_pasien?.["nama_pasien"] ?? "-",
-      peresep: record.expand?.nama_peresep?.["nama_peresep"] ?? "-",
+      // Nama pasien/peresep disimpan lowercase; tabel menampilkannya uppercase.
+      pasien: (record.expand?.nama_pasien?.["nama_pasien"] ?? "-").toUpperCase(),
+      peresep: (record.expand?.nama_peresep?.["nama_peresep"] ?? "-").toUpperCase(),
       subunit: record.expand?.subunit?.["subunit"] ?? "-",
       diagnosa: diagnosa || "-",
       resep,
