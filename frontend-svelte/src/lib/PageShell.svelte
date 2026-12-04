@@ -60,7 +60,7 @@
 <style>
   .page-shell {
     width: 100%;
-    max-width: 90rem;
+    max-width: 100rem;
     margin-inline: auto;
     padding-bottom: 2rem;
   }
