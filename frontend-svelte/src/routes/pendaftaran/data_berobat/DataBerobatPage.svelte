@@ -25,6 +25,7 @@
   import ErrorState from "../../../lib/ErrorState.svelte";
   import PageShell from "../../../lib/PageShell.svelte";
   import { debounce, pageUpdateHandler, sortParam } from "../../../lib/table";
+  import { titleCase } from "../../../lib/text";
   import { notif } from "../../../lib/notif.svelte";
   import { DataBerobatUpdateSchema } from "../../../validation-schema";
 
@@ -97,16 +98,6 @@
       month: "2-digit",
       year: "numeric",
     });
-  }
-
-  /**
-   * Diagnosa disimpan apa adanya (sesuai input); tabel menampilkannya Title Case.
-   *
-   * @param {string} value
-   * @returns {string}
-   */
-  function titleCase(value) {
-    return value.replace(/\S+/g, (word) => word.charAt(0).toUpperCase() + word.slice(1));
   }
 
   /** @param {any} record */

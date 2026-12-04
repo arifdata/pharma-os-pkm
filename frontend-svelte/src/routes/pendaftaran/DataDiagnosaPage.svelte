@@ -18,6 +18,7 @@
   import ErrorState from "../../lib/ErrorState.svelte";
   import PageShell from "../../lib/PageShell.svelte";
   import { debounce, pageUpdateHandler, sortParam } from "../../lib/table";
+  import { titleCase } from "../../lib/text";
   import { notif } from "../../lib/notif.svelte";
   import { DataDiagnosaSchema } from "../../validation-schema";
 
@@ -187,7 +188,7 @@
   /** @param {any} row */
   function openDelete(row) {
     deleteTargetId = row.id;
-    deleteTargetName = row.nama_diagnosa;
+    deleteTargetName = titleCase(row.nama_diagnosa);
     openDeleteModal = true;
   }
 
@@ -269,6 +270,8 @@
           tooltipPosition="right"
           on:click={() => openDelete(row)}
         />
+      {:else if cell.key === "nama_diagnosa"}
+        {cell.value ? titleCase(String(cell.value)) : "-"}
       {:else}
         {cell.value || "-"}
       {/if}
